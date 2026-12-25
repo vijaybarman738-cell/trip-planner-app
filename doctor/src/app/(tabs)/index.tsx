@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import { useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -102,8 +103,21 @@ const CURATED_RECOMMENDATIONS = [
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const [searchQuery, setSearchQuery] = useState("");
 
   const openPlanner = () => {
+    router.push("/(tabs)/planner");
+  };
+
+  const submitSearch = () => {
+    const query = searchQuery.trim();
+    if (query) {
+      router.push({
+        pathname: "/(tabs)/planner",
+        params: { destination: query },
+      });
+      return;
+    }
     router.push("/(tabs)/planner");
   };
 
@@ -127,9 +141,11 @@ export default function HomeScreen() {
             <View className="h-[48px] flex-row items-center rounded-full bg-[#FFFFFF] px-[16px]">
               <SearchSparkleIcon size={20} color="#8B5CF6" />
               <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
                 placeholder={'Ask Roamly AI: “Find a 5-day trip to…”'}
                 placeholderTextColor="#5B616A"
-                onSubmitEditing={openPlanner}
+                onSubmitEditing={submitSearch}
                 returnKeyType="search"
                 className="ml-[10px] flex-1 text-[15px] text-[#1F1F1F]"
               />
