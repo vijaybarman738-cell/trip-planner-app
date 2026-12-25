@@ -181,3 +181,18 @@ export function CloseIcon({ size = 18, color = "#64748B" }: IconProps) {
     </Svg>
   );
 }
+
+export function BoltIcon({ size = 17, color = "#64748B" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M13 2.5 5 13h6l-1 8.5L19 11h-6l1-8.5Z"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+

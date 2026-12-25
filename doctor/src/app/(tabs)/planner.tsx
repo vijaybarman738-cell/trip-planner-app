@@ -1,3 +1,5 @@
+import { Image, type ImageSource } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SparkleIcon } from "@/components/home-icons";
 import {
+  BoltIcon,
   CalendarOutlineIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -42,6 +45,23 @@ import {
 } from "@/lib/trip-types";
 
 type ActiveSheet = "duration" | "date" | "travelers" | "budget" | "pace" | null;
+type ViewMode = "form" | "details" | "itinerary";
+
+const kyotoHero = require("@/assets/images/home-img-1.png");
+const amalfiHero = require("@/assets/images/home-img-2.png");
+const patagoniaHero = require("@/assets/images/home-img-3.png");
+const swissAlpsHero = require("@/assets/images/home-img-4.png");
+const santoriniHero = require("@/assets/images/04-trip-image.png");
+
+function getDestinationHeroImage(dest: string): ImageSource | null {
+  const lower = dest.trim().toLowerCase();
+  if (/(santorini|cyclades|greece)/.test(lower)) return santoriniHero;
+  if (/(kyoto|japan)/.test(lower)) return kyotoHero;
+  if (/(amalfi|positano)/.test(lower)) return amalfiHero;
+  if (/patagonia/.test(lower)) return patagoniaHero;
+  if (/(swiss|alps|switzerland)/.test(lower)) return swissAlpsHero;
+  return null;
+}
 
 const TRAVELER_OPTIONS: { value: TravelerOption; hint: string }[] = [
   { value: "Solo", hint: "Independent pace & flexible stops" },
@@ -154,6 +174,22 @@ function isValidGeneratedItinerary(
   });
 }
 
+function computeEstimatedActivityTotal(
+  plan: GeneratedItinerary,
+): number | null {
+  let foundAny = false;
+  let total = 0;
+  for (const day of plan.days) {
+    for (const slot of day.slots) {
+      if (typeof slot.estimatedCostUsd === "number") {
+        foundAny = true;
+        total += slot.estimatedCostUsd;
+      }
+    }
+  }
+  return foundAny ? Math.round(total) : null;
+}
+
 export default function PlannerScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
@@ -161,7 +197,9 @@ export default function PlannerScreen() {
     interest?: string;
     interestKey?: string;
   }>();
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const formScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const detailsScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const itineraryScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastInterestKeyRef = useRef<string | null>(null);
 
@@ -186,6 +224,8 @@ export default function PlannerScreen() {
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
 
+  const [viewMode, setViewMode] = useState<ViewMode>("form");
+  const [selectedDayNumber, setSelectedDayNumber] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null);
@@ -198,6 +238,7 @@ export default function PlannerScreen() {
       setDestinationError(null);
       setRequestError(null);
       setItinerary(null);
+      setViewMode("form");
     }
   }, [params.destination]);
 
@@ -220,6 +261,7 @@ export default function PlannerScreen() {
     setInterests([incomingInterest as InterestOption]);
     setRequestError(null);
     setItinerary(null);
+    setViewMode("form");
   }, [params.interest, params.interestKey]);
 
   useEffect(() => {
@@ -269,12 +311,19 @@ export default function PlannerScreen() {
     setRequestError(null);
   };
 
+  const handleEditPreferences = () => {
+    handleCancel();
+    setViewMode("form");
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   const handleGenerate = async () => {
     Keyboard.dismiss();
     const trimmed = destination.trim();
     if (!trimmed) {
       setDestinationError("Please enter a destination first.");
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      setViewMode("form");
+      formScrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -323,7 +372,9 @@ export default function PlannerScreen() {
       }
 
       setItinerary(payload.itinerary);
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      setSelectedDayNumber(1);
+      setViewMode("details");
+      detailsScrollRef.current?.scrollTo({ y: 0, animated: false });
     } catch (error) {
       if (
         controller.signal.aborted ||
@@ -352,80 +403,178 @@ export default function PlannerScreen() {
 
   const bottomPadding = Math.max(insets.bottom + 48, 64);
 
-  return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-[#FAFAF8]"
-      style={{ paddingTop: insets.top }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <ScrollView
-        ref={scrollRef}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingTop: 18,
-          paddingBottom: bottomPadding,
-          paddingHorizontal: 20,
-        }}
-      >
-        {itinerary ? (
-          <View>
-            {/* AI Label & Header */}
-            <View className="flex-row items-center">
-              <View className="flex-row items-center rounded-full border border-[#BFDBFE] bg-[#E3EEFF] px-[10px] py-[4px]">
-                <SparkleIcon size={12} color="#1D4ED8" />
-                <Text className="ml-[4px] text-[11.5px] font-semibold text-[#1D4ED8]">
-                  AI ITINERARY
+  const heroImage = useMemo(
+    () => getDestinationHeroImage(destination),
+    [destination],
+  );
+
+  const estimatedTotal = useMemo(
+    () => (itinerary ? computeEstimatedActivityTotal(itinerary) : null),
+    [itinerary],
+  );
+
+  const selectedDay = useMemo(() => {
+    if (!itinerary) return null;
+    return (
+      itinerary.days.find((d) => d.dayNumber === selectedDayNumber) ??
+      itinerary.days[0] ??
+      null
+    );
+  }, [itinerary, selectedDayNumber]);
+
+  const highlights = useMemo(() => {
+    if (!itinerary) return [];
+    return itinerary.days.slice(0, 5).map((d) => d.theme);
+  }, [itinerary]);
+
+  // Screen 04: Trip Details
+  if (viewMode === "details" && itinerary) {
+    return (
+      <View className="flex-1 bg-[#FFFFFF]">
+        <ScrollView
+          ref={detailsScrollRef}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: bottomPadding }}
+        >
+          {/* Full-bleed Hero (matching photo or plain gradient) */}
+          <View style={styles.heroContainer}>
+            {heroImage ? (
+              <Image
+                source={heroImage}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+              />
+            ) : (
+              <LinearGradient
+                colors={["#1B3B6F", "#25589E", "#4A82CC"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            <LinearGradient
+              colors={[
+                "rgba(15,23,42,0.32)",
+                "rgba(15,23,42,0.04)",
+                "rgba(15,23,42,0.62)",
+              ]}
+              locations={[0, 0.45, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+
+            {/* Back Button (top-left) — no save/bookmark icon */}
+            <View
+              style={{ paddingTop: insets.top + 8 }}
+              className="flex-row items-center px-[16px]"
+            >
+              <Pressable
+                onPress={handleEditPreferences}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Back to trip planner"
+                className="h-[38px] w-[38px] items-center justify-center rounded-full bg-black/30 active:opacity-75"
+              >
+                <ChevronLeftIcon size={22} color="#FFFFFF" />
+              </Pressable>
+            </View>
+
+            {/* Bottom-left Destination Label */}
+            <View className="mt-auto px-[20px] pb-[18px]">
+              <Text className="text-[26px] font-bold tracking-[-0.4px] text-[#FFFFFF]">
+                {destination.trim()}
+              </Text>
+            </View>
+          </View>
+
+          {/* Body Content */}
+          <View className="px-[20px] pt-[20px]">
+            <Text className="text-[23px] font-bold tracking-[-0.4px] text-[#111827]">
+              {itinerary.title}
+            </Text>
+
+            {/* Meta Row: Days, Travelers, Pace */}
+            <View className="mt-[10px] flex-row flex-wrap items-center gap-x-[16px] gap-y-[6px]">
+              <View className="flex-row items-center">
+                <CalendarOutlineIcon size={16} color="#64748B" />
+                <Text className="ml-[5px] text-[14.5px] font-medium text-[#374151]">
+                  {days} Days
+                </Text>
+              </View>
+              <View className="flex-row items-center">
+                <UsersIcon size={17} color="#64748B" />
+                <Text className="ml-[5px] text-[14.5px] font-medium text-[#374151]">
+                  {travelers}
+                </Text>
+              </View>
+              <View className="flex-row items-center">
+                <BoltIcon size={16} color="#64748B" />
+                <Text className="ml-[4px] text-[14.5px] font-medium text-[#374151]">
+                  {pace}
                 </Text>
               </View>
             </View>
 
-            <Text className="mt-[10px] text-[26px] font-bold tracking-[-0.5px] text-[#111827]">
-              {itinerary.title}
+            {startDate ? (
+              <Text className="mt-[6px] text-[13px] text-[#64748B]">
+                Starts {formatDate(startDate)}
+              </Text>
+            ) : null}
+
+            {/* Overview */}
+            <Text className="mt-[22px] text-[17px] font-bold text-[#111827]">
+              Overview
             </Text>
-            <Text className="mt-[4px] text-[14px] text-[#6B7280]">
-              {days} Days
-              {startDate ? ` · Starts ${formatDate(startDate)}` : ""} ·{" "}
-              {travelers} · {budget} · {pace}
-            </Text>
-            <Text className="mt-[8px] text-[14px] leading-[20px] text-[#374151]">
+            <Text className="mt-[8px] text-[14.5px] leading-[22px] text-[#374151]">
               {itinerary.summary}
             </Text>
 
-            <View className="mt-[12px] rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-[14px] py-[11px]">
+            {/* Estimated Budget Card (derived strictly from Gemini slot estimates) */}
+            {estimatedTotal !== null ? (
+              <View className="mt-[18px] rounded-[14px] border border-[#E2E6EC] bg-[#FFFFFF] px-[16px] py-[14px]">
+                <Text className="text-[14px] font-semibold text-[#111827]">
+                  Estimated Budget
+                </Text>
+                <View className="mt-[4px] flex-row items-baseline gap-[8px]">
+                  <Text className="text-[22px] font-bold text-[#111827]">
+                    ${estimatedTotal.toLocaleString()}
+                  </Text>
+                  <Text className="text-[12.5px] text-[#64748B]">
+                    Est. activities / person · {budget}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Highlights */}
+            {highlights.length > 0 ? (
+              <View className="mt-[22px]">
+                <Text className="text-[17px] font-bold text-[#111827]">
+                  Highlights
+                </Text>
+                <View className="mt-[10px] gap-[9px]">
+                  {highlights.map((item, idx) => (
+                    <View key={`${idx}-${item}`} className="flex-row items-start">
+                      <View className="mt-[3px]">
+                        <CheckIcon size={15} color="#22A06B" />
+                      </View>
+                      <Text className="ml-[9px] flex-1 text-[14.5px] leading-[20px] text-[#374151]">
+                        {item}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {/* Opening Hours & Prices Note */}
+            <View className="mt-[20px] rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-[14px] py-[11px]">
               <Text className="text-[12.5px] leading-[18px] text-[#92400E]">
-                Please check opening hours, ticket prices, and local conditions
+                Please check opening hours, ticket prices, and holiday closures
                 before visiting — AI-generated details can change.
               </Text>
             </View>
 
-            {interests.length > 0 ? (
-              <View className="mt-[14px] flex-row flex-wrap gap-[8px]">
-                {interests.map((item) => (
-                  <View
-                    key={item}
-                    className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-[12px] py-[5px]"
-                  >
-                    <Text className="text-[12.5px] font-medium text-[#1D4ED8]">
-                      {item}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {notes.trim() ? (
-              <View className="mt-[14px] rounded-[12px] border border-[#E5E9F0] bg-[#FFFFFF] px-[14px] py-[12px]">
-                <Text className="text-[12px] font-semibold text-[#64748B]">
-                  Your Notes
-                </Text>
-                <Text className="mt-[4px] text-[14px] leading-[20px] text-[#1F1F1F]">
-                  {notes.trim()}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Inline Error & Retry on Regenerate */}
+            {/* Error Banner on Regenerate */}
             {requestError ? (
               <View className="mt-[14px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
                 <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
@@ -443,82 +592,31 @@ export default function PlannerScreen() {
               </View>
             ) : null}
 
-            {/* Day-by-Day Cards */}
-            <View className="mt-[18px] gap-[12px]">
-              {itinerary.days.map((day) => {
-                const dateLabel = startDate
-                  ? formatDate(addDays(startDate, day.dayNumber - 1))
-                  : null;
-                return (
-                  <View
-                    key={day.dayNumber}
-                    className="rounded-[14px] border border-[#E2E6EC] bg-[#FFFFFF] p-[16px]"
-                  >
-                    <Text className="text-[15.5px] font-bold text-[#111827]">
-                      Day {day.dayNumber}: {day.theme}
-                    </Text>
-                    {dateLabel ? (
-                      <Text className="mt-[2px] text-[12.5px] text-[#64748B]">
-                        {dateLabel}
-                      </Text>
-                    ) : null}
-                    {day.summary ? (
-                      <Text className="mt-[6px] text-[13px] leading-[18px] text-[#6B7280]">
-                        {day.summary}
-                      </Text>
-                    ) : null}
+            {/* Primary CTA: View Itinerary */}
+            <Pressable
+              onPress={() => {
+                setRequestError(null);
+                setSelectedDayNumber(1);
+                setViewMode("itinerary");
+                itineraryScrollRef.current?.scrollTo({ y: 0, animated: false });
+              }}
+              accessibilityRole="button"
+              style={styles.detailsPrimaryButton}
+              className="mt-[22px] h-[52px] items-center justify-center rounded-[12px] bg-[#1E4D8C] active:opacity-90"
+            >
+              <Text className="text-[16px] font-semibold text-[#FFFFFF]">
+                View Itinerary
+              </Text>
+            </Pressable>
 
-                    <View className="mt-[12px] gap-[10px]">
-                      {day.slots.map((slot, slotIndex) => (
-                        <View
-                          key={`${day.dayNumber}-${slot.time}-${slotIndex}`}
-                          className="border-l-2 border-[#3A86FF] pl-[12px]"
-                        >
-                          <View className="flex-row flex-wrap items-center gap-x-[8px]">
-                            <Text className="text-[11.5px] font-semibold uppercase tracking-[0.4px] text-[#3A86FF]">
-                              {slot.time}
-                            </Text>
-                            {slot.neighborhood ? (
-                              <Text className="text-[11.5px] text-[#64748B]">
-                                · {slot.neighborhood}
-                              </Text>
-                            ) : null}
-                            {typeof slot.estimatedCostUsd === "number" ? (
-                              <Text className="text-[11.5px] text-[#64748B]">
-                                ·{" "}
-                                {slot.estimatedCostUsd === 0
-                                  ? "Free"
-                                  : `~$${slot.estimatedCostUsd}`}
-                              </Text>
-                            ) : null}
-                          </View>
-                          <Text className="mt-[2px] text-[14px] font-semibold text-[#1F1F1F]">
-                            {slot.title}
-                          </Text>
-                          <Text className="mt-[2px] text-[13px] leading-[18px] text-[#64748B]">
-                            {slot.detail}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-
-            {/* Result Actions */}
-            <View className="mt-[22px] gap-[10px]">
+            {/* Secondary Actions: Edit Preferences & Regenerate */}
+            <View className="mt-[12px] flex-row gap-[10px]">
               <Pressable
-                onPress={() => {
-                  handleCancel();
-                  setItinerary(null);
-                  scrollRef.current?.scrollTo({ y: 0, animated: true });
-                }}
+                onPress={handleEditPreferences}
                 accessibilityRole="button"
-                style={styles.primaryButton}
-                className="h-[52px] flex-row items-center justify-center rounded-[13px] bg-[#3A86FF] active:opacity-90"
+                className="h-[46px] flex-1 items-center justify-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
               >
-                <Text className="text-[16px] font-semibold text-[#FFFFFF]">
+                <Text className="text-[14.5px] font-semibold text-[#1F1F1F]">
                   Edit Preferences
                 </Text>
               </Pressable>
@@ -527,299 +625,541 @@ export default function PlannerScreen() {
                 <Pressable
                   onPress={handleCancel}
                   accessibilityRole="button"
-                  className="h-[48px] flex-row items-center justify-center rounded-[13px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+                  className="h-[46px] flex-1 flex-row items-center justify-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
                 >
-                  <ActivityIndicator size="small" color="#3A86FF" />
-                  <Text className="ml-[10px] text-[15px] font-semibold text-[#374151]">
-                    Cancel Regenerate
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={handleGenerate}
-                  accessibilityRole="button"
-                  className="h-[48px] flex-row items-center justify-center rounded-[13px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
-                >
-                  <Text className="text-[15px] font-semibold text-[#1F1F1F]">
-                    Regenerate Itinerary
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View>
-            {/* Header */}
-            <Text className="text-[28px] font-bold tracking-[-0.5px] text-[#111827]">
-              Create with Roamly AI
-            </Text>
-            <Text className="mt-[6px] text-[14.5px] leading-[20px] text-[#7A818A]">
-              Set your preferences to generate your custom itinerary
-            </Text>
-
-            {/* Destination */}
-            <Text className="mt-[22px] text-[15px] font-semibold text-[#1F1F1F]">
-              Destination
-            </Text>
-            <View
-              className={`mt-[8px] h-[52px] flex-row items-center rounded-[12px] border bg-[#FFFFFF] px-[14px] ${
-                destinationError ? "border-[#DC2626]" : "border-[#D7DCE3]"
-              }`}
-            >
-              <MapPinIcon size={20} color="#64748B" />
-              <TextInput
-                value={destination}
-                onChangeText={(text) => {
-                  setDestination(text);
-                  if (destinationError && text.trim()) {
-                    setDestinationError(null);
-                  }
-                }}
-                placeholder="Tokyo & Kyoto, Japan"
-                placeholderTextColor="#9CA3AF"
-                returnKeyType="done"
-                className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]"
-              />
-              {destination.length > 0 ? (
-                <Pressable
-                  onPress={() => setDestination("")}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear destination"
-                >
-                  <CloseIcon size={16} color="#9CA3AF" />
-                </Pressable>
-              ) : null}
-            </View>
-            {destinationError ? (
-              <Text className="mt-[5px] text-[12.5px] text-[#DC2626]">
-                {destinationError}
-              </Text>
-            ) : null}
-
-            {/* Trip Duration & Optional Start Date */}
-            <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
-              Trip Duration
-            </Text>
-            <View className="mt-[8px] h-[52px] flex-row items-center overflow-hidden rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF]">
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setActiveSheet("duration");
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Select trip duration"
-                className="h-full flex-1 flex-row items-center justify-between border-r border-[#E2E6EC] px-[16px] active:bg-[#F3F4F6]"
-              >
-                <Text className="text-[15.5px] text-[#1F1F1F]">
-                  {days} Days
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={openDateSheet}
-                accessibilityRole="button"
-                accessibilityLabel="Select optional start date"
-                className="h-full flex-1 flex-row items-center justify-between px-[16px] active:bg-[#F3F4F6]"
-              >
-                <Text
-                  numberOfLines={1}
-                  className={`mr-[6px] flex-1 text-[15.5px] ${
-                    startDate ? "text-[#1F1F1F]" : "text-[#9CA3AF]"
-                  }`}
-                >
-                  {startDate ? formatDate(startDate) : "Optional date"}
-                </Text>
-                <CalendarOutlineIcon size={19} color="#64748B" />
-              </Pressable>
-            </View>
-
-            {/* Travel Companions */}
-            <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
-              Travel Companions
-            </Text>
-            <Pressable
-              onPress={() => {
-                Keyboard.dismiss();
-                setActiveSheet("travelers");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Select travel companions"
-              className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
-            >
-              <UsersIcon size={20} color="#64748B" />
-              <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
-                {travelers}
-              </Text>
-              <ChevronRightIcon size={18} color="#7B8494" />
-            </Pressable>
-
-            {/* Budget */}
-            <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
-              Budget
-            </Text>
-            <Pressable
-              onPress={() => {
-                Keyboard.dismiss();
-                setActiveSheet("budget");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Select budget"
-              className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
-            >
-              <WalletIcon size={20} color="#64748B" />
-              <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
-                {budget}
-              </Text>
-              <ChevronRightIcon size={18} color="#7B8494" />
-            </Pressable>
-
-            {/* Pace */}
-            <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
-              Pace
-            </Text>
-            <Pressable
-              onPress={() => {
-                Keyboard.dismiss();
-                setActiveSheet("pace");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Select pace"
-              className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
-            >
-              <CalendarOutlineIcon size={20} color="#64748B" />
-              <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
-                {pace}
-              </Text>
-              <ChevronDownIcon size={18} color="#7B8494" />
-            </Pressable>
-
-            {/* Interests */}
-            <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
-              Interests
-            </Text>
-            <View className="mt-[10px] flex-row flex-wrap gap-[9px]">
-              {INTEREST_OPTIONS.map((item) => {
-                const selected = interests.includes(item);
-                return (
-                  <Pressable
-                    key={item}
-                    onPress={() => toggleInterest(item)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    className={`flex-row items-center rounded-full border px-[15px] py-[8px] active:opacity-80 ${
-                      selected
-                        ? "border-[#3A86FF] bg-[#E3EEFF]"
-                        : "border-[#CBD5E1] bg-[#FFFFFF]"
-                    }`}
-                  >
-                    {selected ? (
-                      <View className="mr-[6px]">
-                        <CheckIcon size={13} color="#2563EB" />
-                      </View>
-                    ) : null}
-                    <Text
-                      className={`text-[14.5px] ${
-                        selected
-                          ? "font-semibold text-[#1D4ED8]"
-                          : "font-normal text-[#1F1F1F]"
-                      }`}
-                    >
-                      {item}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Optional Notes */}
-            <View className="mt-[20px] flex-row items-baseline">
-              <Text className="text-[15px] font-semibold text-[#1F1F1F]">
-                Notes
-              </Text>
-              <Text className="ml-[6px] text-[13px] text-[#8A8F98]">
-                (Optional)
-              </Text>
-            </View>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              placeholder="Dietary needs, must-see spots, accessibility..."
-              placeholderTextColor="#9CA3AF"
-              style={styles.notesInput}
-              className="mt-[8px] rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] py-[12px] text-[15px] leading-[21px] text-[#1F1F1F]"
-            />
-
-            {/* Error Banner with Retry */}
-            {requestError ? (
-              <View className="mt-[16px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
-                <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
-                  {requestError}
-                </Text>
-                <Pressable
-                  onPress={handleGenerate}
-                  accessibilityRole="button"
-                  className="mt-[10px] self-start rounded-[8px] bg-[#DC2626] px-[14px] py-[7px] active:opacity-85"
-                >
-                  <Text className="text-[13px] font-semibold text-[#FFFFFF]">
-                    Retry
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {/* Generate My Trip CTA */}
-            <Pressable
-              onPress={handleGenerate}
-              disabled={isGenerating}
-              accessibilityRole="button"
-              style={styles.primaryButton}
-              className={`mt-[22px] h-[52px] flex-row items-center justify-center rounded-[13px] bg-[#3A86FF] active:opacity-90 ${
-                isGenerating ? "opacity-85" : ""
-              }`}
-            >
-              {isGenerating ? (
-                <>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text className="ml-[10px] text-[16px] font-semibold text-[#FFFFFF]">
-                    Planning your trip…
-                  </Text>
-                </>
-              ) : (
-                <>
-                  <SparkleIcon size={18} color="#FFFFFF" />
-                  <Text className="ml-[8px] text-[16px] font-semibold text-[#FFFFFF]">
-                    Generate My Trip
-                  </Text>
-                </>
-              )}
-            </Pressable>
-
-            {/* Cancel action while generating */}
-            {isGenerating ? (
-              <View className="mt-[10px] flex-row items-center justify-between rounded-[12px] border border-[#E2E6EC] bg-[#FFFFFF] px-[14px] py-[10px]">
-                <Text
-                  numberOfLines={1}
-                  className="mr-[10px] flex-1 text-[13px] text-[#64748B]"
-                >
-                  Building your {days}-day itinerary for {destination.trim()}…
-                </Text>
-                <Pressable
-                  onPress={handleCancel}
-                  accessibilityRole="button"
-                  className="rounded-[8px] border border-[#D7DCE3] bg-[#F8FAFC] px-[12px] py-[6px] active:opacity-80"
-                >
-                  <Text className="text-[13px] font-semibold text-[#374151]">
+                  <ActivityIndicator size="small" color="#1E4D8C" />
+                  <Text className="ml-[8px] text-[14.5px] font-semibold text-[#374151]">
                     Cancel
                   </Text>
                 </Pressable>
-              </View>
-            ) : null}
+              ) : (
+                <Pressable
+                  onPress={handleGenerate}
+                  accessibilityRole="button"
+                  className="h-[46px] flex-1 items-center justify-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+                >
+                  <Text className="text-[14.5px] font-semibold text-[#1F1F1F]">
+                    Regenerate
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
-        )}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // Screen 05: Itinerary with Day Tabs & Timeline
+  if (viewMode === "itinerary" && itinerary && selectedDay) {
+    const selectedDateLabel = startDate
+      ? formatDate(addDays(startDate, selectedDay.dayNumber - 1))
+      : null;
+
+    return (
+      <View
+        className="flex-1 bg-[#FFFFFF]"
+        style={{ paddingTop: insets.top }}
+      >
+        {/* Header Bar */}
+        <View className="flex-row items-center px-[14px] pb-[10px] pt-[8px]">
+          <Pressable
+            onPress={() => {
+              setRequestError(null);
+              setViewMode("details");
+              detailsScrollRef.current?.scrollTo({ y: 0, animated: false });
+            }}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Back to trip details"
+            className="h-[36px] w-[36px] items-center justify-center rounded-full active:bg-[#F1F5F9]"
+          >
+            <ChevronLeftIcon size={22} color="#111827" />
+          </Pressable>
+          <Text
+            numberOfLines={1}
+            className="flex-1 px-[8px] text-center text-[18px] font-bold text-[#111827]"
+          >
+            {destination.trim()}
+          </Text>
+          <View className="w-[36px]" />
+        </View>
+
+        {/* Horizontal Day Tabs */}
+        <View className="border-b border-[#E5E7EB]">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 18,
+              paddingBottom: 14,
+              paddingTop: 4,
+              gap: 10,
+            }}
+          >
+            {itinerary.days.map((day) => {
+              const active = day.dayNumber === selectedDay.dayNumber;
+              return (
+                <Pressable
+                  key={day.dayNumber}
+                  onPress={() => {
+                    setSelectedDayNumber(day.dayNumber);
+                    itineraryScrollRef.current?.scrollTo({
+                      y: 0,
+                      animated: true,
+                    });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  className={`rounded-full px-[18px] py-[8px] active:opacity-85 ${
+                    active ? "bg-[#1E4D8C]" : "bg-[#EEF2F6]"
+                  }`}
+                >
+                  <Text
+                    className={`text-[14px] ${
+                      active
+                        ? "font-semibold text-[#FFFFFF]"
+                        : "font-medium text-[#374151]"
+                    }`}
+                  >
+                    Day {day.dayNumber}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Scrollable Day Timeline */}
+        <ScrollView
+          ref={itineraryScrollRef}
+          showsVerticalScrollIndicator={false}
+          className="flex-1 bg-[#F8FAFC]"
+          contentContainerStyle={{
+            paddingHorizontal: 18,
+            paddingTop: 20,
+            paddingBottom: bottomPadding,
+          }}
+        >
+          <Text className="text-[19px] font-bold text-[#111827]">
+            Day Overview
+          </Text>
+          <Text className="mt-[4px] text-[14.5px] font-semibold text-[#1E4D8C]">
+            Day {selectedDay.dayNumber}: {selectedDay.theme}
+            {selectedDateLabel ? ` · ${selectedDateLabel}` : ""}
+          </Text>
+          {selectedDay.summary ? (
+            <Text className="mt-[4px] text-[13.5px] leading-[19px] text-[#64748B]">
+              {selectedDay.summary}
+            </Text>
+          ) : null}
+
+          {/* Timeline */}
+          <View className="mt-[18px]">
+            {selectedDay.slots.map((slot, index) => {
+              const isLast = index === selectedDay.slots.length - 1;
+              return (
+                <View
+                  key={`${selectedDay.dayNumber}-${slot.time}-${index}`}
+                  className="flex-row"
+                >
+                  {/* Left Rail & Dot */}
+                  <View className="w-[22px] items-center">
+                    <View className="mt-[18px] h-[11px] w-[11px] rounded-full bg-[#1E4D8C]" />
+                    {!isLast ? (
+                      <View className="w-[1.5px] flex-1 bg-[#CBD5E1]" />
+                    ) : null}
+                  </View>
+
+                  {/* Activity Card */}
+                  <View
+                    style={styles.timelineCard}
+                    className="mb-[14px] ml-[6px] flex-1 rounded-[14px] border border-[#E5E9F0] bg-[#FFFFFF] p-[15px]"
+                  >
+                    <Text className="text-[13px] font-medium text-[#64748B]">
+                      {slot.time}
+                    </Text>
+                    <Text className="mt-[3px] text-[16px] font-bold text-[#111827]">
+                      {slot.title}
+                    </Text>
+                    <Text className="mt-[6px] text-[13.5px] leading-[19px] text-[#4B5563]">
+                      {slot.detail}
+                    </Text>
+
+                    {slot.neighborhood ||
+                    typeof slot.estimatedCostUsd === "number" ? (
+                      <View className="mt-[10px] flex-row items-center justify-between">
+                        <Text
+                          numberOfLines={1}
+                          className="mr-[10px] flex-1 text-[13px] text-[#64748B]"
+                        >
+                          {slot.neighborhood ?? ""}
+                        </Text>
+                        {typeof slot.estimatedCostUsd === "number" ? (
+                          <Text className="text-[14px] font-semibold text-[#111827]">
+                            {slot.estimatedCostUsd === 0
+                              ? "Free"
+                              : `$${slot.estimatedCostUsd}`}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Opening Hours & Prices Note */}
+          <View className="mt-[6px] rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-[14px] py-[11px]">
+            <Text className="text-[12.5px] leading-[18px] text-[#92400E]">
+              Please check opening hours, ticket prices, and holiday closures
+              before visiting — AI-generated details can change.
+            </Text>
+          </View>
+
+          {/* Error Banner on Regenerate */}
+          {requestError ? (
+            <View className="mt-[14px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
+              <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
+                {requestError}
+              </Text>
+              <Pressable
+                onPress={handleGenerate}
+                accessibilityRole="button"
+                className="mt-[10px] self-start rounded-[8px] bg-[#DC2626] px-[14px] py-[7px] active:opacity-85"
+              >
+                <Text className="text-[13px] font-semibold text-[#FFFFFF]">
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* Actions: Edit Preferences & Regenerate */}
+          <View className="mt-[18px] flex-row gap-[10px]">
+            <Pressable
+              onPress={handleEditPreferences}
+              accessibilityRole="button"
+              className="h-[46px] flex-1 items-center justify-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+            >
+              <Text className="text-[14.5px] font-semibold text-[#1F1F1F]">
+                Edit Preferences
+              </Text>
+            </Pressable>
+
+            {isGenerating ? (
+              <Pressable
+                onPress={handleCancel}
+                accessibilityRole="button"
+                className="h-[46px] flex-1 flex-row items-center justify-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+              >
+                <ActivityIndicator size="small" color="#1E4D8C" />
+                <Text className="ml-[8px] text-[14.5px] font-semibold text-[#374151]">
+                  Cancel
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={handleGenerate}
+                accessibilityRole="button"
+                className="h-[46px] flex-1 items-center justify-center rounded-[12px] bg-[#1E4D8C] active:opacity-90"
+              >
+                <Text className="text-[14.5px] font-semibold text-[#FFFFFF]">
+                  Regenerate
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // Screen 02: Trip Planner Form
+  return (
+    <KeyboardAvoidingView
+      className="flex-1 bg-[#FAFAF8]"
+      style={{ paddingTop: insets.top }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        ref={formScrollRef}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingTop: 18,
+          paddingBottom: bottomPadding,
+          paddingHorizontal: 20,
+        }}
+      >
+        {/* Header */}
+        <Text className="text-[28px] font-bold tracking-[-0.5px] text-[#111827]">
+          Create with Roamly AI
+        </Text>
+        <Text className="mt-[6px] text-[14.5px] leading-[20px] text-[#7A818A]">
+          Set your preferences to generate your custom itinerary
+        </Text>
+
+        {/* Destination */}
+        <Text className="mt-[22px] text-[15px] font-semibold text-[#1F1F1F]">
+          Destination
+        </Text>
+        <View
+          className={`mt-[8px] h-[52px] flex-row items-center rounded-[12px] border bg-[#FFFFFF] px-[14px] ${
+            destinationError ? "border-[#DC2626]" : "border-[#D7DCE3]"
+          }`}
+        >
+          <MapPinIcon size={20} color="#64748B" />
+          <TextInput
+            value={destination}
+            onChangeText={(text) => {
+              setDestination(text);
+              if (destinationError && text.trim()) {
+                setDestinationError(null);
+              }
+            }}
+            placeholder="Tokyo & Kyoto, Japan"
+            placeholderTextColor="#9CA3AF"
+            returnKeyType="done"
+            className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]"
+          />
+          {destination.length > 0 ? (
+            <Pressable
+              onPress={() => setDestination("")}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear destination"
+            >
+              <CloseIcon size={16} color="#9CA3AF" />
+            </Pressable>
+          ) : null}
+        </View>
+        {destinationError ? (
+          <Text className="mt-[5px] text-[12.5px] text-[#DC2626]">
+            {destinationError}
+          </Text>
+        ) : null}
+
+        {/* Trip Duration & Optional Start Date */}
+        <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
+          Trip Duration
+        </Text>
+        <View className="mt-[8px] h-[52px] flex-row items-center overflow-hidden rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF]">
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              setActiveSheet("duration");
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Select trip duration"
+            className="h-full flex-1 flex-row items-center justify-between border-r border-[#E2E6EC] px-[16px] active:bg-[#F3F4F6]"
+          >
+            <Text className="text-[15.5px] text-[#1F1F1F]">{days} Days</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={openDateSheet}
+            accessibilityRole="button"
+            accessibilityLabel="Select optional start date"
+            className="h-full flex-1 flex-row items-center justify-between px-[16px] active:bg-[#F3F4F6]"
+          >
+            <Text
+              numberOfLines={1}
+              className={`mr-[6px] flex-1 text-[15.5px] ${
+                startDate ? "text-[#1F1F1F]" : "text-[#9CA3AF]"
+              }`}
+            >
+              {startDate ? formatDate(startDate) : "Optional date"}
+            </Text>
+            <CalendarOutlineIcon size={19} color="#64748B" />
+          </Pressable>
+        </View>
+
+        {/* Travel Companions */}
+        <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
+          Travel Companions
+        </Text>
+        <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setActiveSheet("travelers");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Select travel companions"
+          className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
+        >
+          <UsersIcon size={20} color="#64748B" />
+          <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
+            {travelers}
+          </Text>
+          <ChevronRightIcon size={18} color="#7B8494" />
+        </Pressable>
+
+        {/* Budget */}
+        <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
+          Budget
+        </Text>
+        <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setActiveSheet("budget");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Select budget"
+          className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
+        >
+          <WalletIcon size={20} color="#64748B" />
+          <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
+            {budget}
+          </Text>
+          <ChevronRightIcon size={18} color="#7B8494" />
+        </Pressable>
+
+        {/* Pace */}
+        <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
+          Pace
+        </Text>
+        <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setActiveSheet("pace");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Select pace"
+          className="mt-[8px] h-[52px] flex-row items-center rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] active:bg-[#F3F4F6]"
+        >
+          <CalendarOutlineIcon size={20} color="#64748B" />
+          <Text className="ml-[11px] flex-1 text-[15.5px] text-[#1F1F1F]">
+            {pace}
+          </Text>
+          <ChevronDownIcon size={18} color="#7B8494" />
+        </Pressable>
+
+        {/* Interests */}
+        <Text className="mt-[18px] text-[15px] font-semibold text-[#1F1F1F]">
+          Interests
+        </Text>
+        <View className="mt-[10px] flex-row flex-wrap gap-[9px]">
+          {INTEREST_OPTIONS.map((item) => {
+            const selected = interests.includes(item);
+            return (
+              <Pressable
+                key={item}
+                onPress={() => toggleInterest(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                className={`flex-row items-center rounded-full border px-[15px] py-[8px] active:opacity-80 ${
+                  selected
+                    ? "border-[#3A86FF] bg-[#E3EEFF]"
+                    : "border-[#CBD5E1] bg-[#FFFFFF]"
+                }`}
+              >
+                {selected ? (
+                  <View className="mr-[6px]">
+                    <CheckIcon size={13} color="#2563EB" />
+                  </View>
+                ) : null}
+                <Text
+                  className={`text-[14.5px] ${
+                    selected
+                      ? "font-semibold text-[#1D4ED8]"
+                      : "font-normal text-[#1F1F1F]"
+                  }`}
+                >
+                  {item}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Optional Notes */}
+        <View className="mt-[20px] flex-row items-baseline">
+          <Text className="text-[15px] font-semibold text-[#1F1F1F]">
+            Notes
+          </Text>
+          <Text className="ml-[6px] text-[13px] text-[#8A8F98]">
+            (Optional)
+          </Text>
+        </View>
+        <TextInput
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+          placeholder="Dietary needs, must-see spots, accessibility..."
+          placeholderTextColor="#9CA3AF"
+          style={styles.notesInput}
+          className="mt-[8px] rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] py-[12px] text-[15px] leading-[21px] text-[#1F1F1F]"
+        />
+
+        {/* Error Banner with Retry */}
+        {requestError ? (
+          <View className="mt-[16px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
+            <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
+              {requestError}
+            </Text>
+            <Pressable
+              onPress={handleGenerate}
+              accessibilityRole="button"
+              className="mt-[10px] self-start rounded-[8px] bg-[#DC2626] px-[14px] py-[7px] active:opacity-85"
+            >
+              <Text className="text-[13px] font-semibold text-[#FFFFFF]">
+                Retry
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Generate My Trip CTA */}
+        <Pressable
+          onPress={handleGenerate}
+          disabled={isGenerating}
+          accessibilityRole="button"
+          style={styles.primaryButton}
+          className={`mt-[22px] h-[52px] flex-row items-center justify-center rounded-[13px] bg-[#3A86FF] active:opacity-90 ${
+            isGenerating ? "opacity-85" : ""
+          }`}
+        >
+          {isGenerating ? (
+            <>
+              <ActivityIndicator size="small" color="#FFFFFF" />
+              <Text className="ml-[10px] text-[16px] font-semibold text-[#FFFFFF]">
+                Planning your trip…
+              </Text>
+            </>
+          ) : (
+            <>
+              <SparkleIcon size={18} color="#FFFFFF" />
+              <Text className="ml-[8px] text-[16px] font-semibold text-[#FFFFFF]">
+                Generate My Trip
+              </Text>
+            </>
+          )}
+        </Pressable>
+
+        {/* Cancel action while generating */}
+        {isGenerating ? (
+          <View className="mt-[10px] flex-row items-center justify-between rounded-[12px] border border-[#E2E6EC] bg-[#FFFFFF] px-[14px] py-[10px]">
+            <Text
+              numberOfLines={1}
+              className="mr-[10px] flex-1 text-[13px] text-[#64748B]"
+            >
+              Building your {days}-day itinerary for {destination.trim()}…
+            </Text>
+            <Pressable
+              onPress={handleCancel}
+              accessibilityRole="button"
+              className="rounded-[8px] border border-[#D7DCE3] bg-[#F8FAFC] px-[12px] py-[6px] active:opacity-80"
+            >
+              <Text className="text-[13px] font-semibold text-[#374151]">
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Duration Picker Modal (3 to 14 days) */}
@@ -1208,6 +1548,12 @@ function OptionRow({
 }
 
 const styles = StyleSheet.create({
+  heroContainer: {
+    width: "100%",
+    height: 270,
+    backgroundColor: "#1B3B6F",
+    justifyContent: "space-between",
+  },
   notesInput: {
     minHeight: 86,
   },
@@ -1217,5 +1563,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.28,
     shadowRadius: 12,
     elevation: 4,
+  },
+  detailsPrimaryButton: {
+    shadowColor: "#1E4D8C",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  timelineCard: {
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
   },
 });
