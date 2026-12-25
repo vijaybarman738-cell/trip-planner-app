@@ -1,22 +1,49 @@
+import { isClerkAPIResponseError, useAuth, useSSO, useUser } from "@clerk/expo";
+import * as AuthSession from "expo-auth-session";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import * as WebBrowser from "expo-web-browser";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppleLogoIcon, GoogleLogoIcon } from "@/components/auth-icons";
 
+WebBrowser.maybeCompleteAuthSession();
+
 const authBackground = require("@/assets/images/auth-screen-bg-img.png");
+const hasClerkKey = Boolean(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
-export default function AuthScreen() {
+type SSOStrategy = "oauth_google" | "oauth_apple";
+
+function getRedirectUrl() {
+  return AuthSession.makeRedirectUri({ path: "sso-callback" });
+}
+
+interface AuthViewProps {
+  onGooglePress: () => void;
+  onApplePress: () => void;
+  busyStrategy: SSOStrategy | null;
+  errorMessage: string | null;
+  debugRedirectUrl: string | null;
+}
+
+function AuthScreenView({
+  onGooglePress,
+  onApplePress,
+  busyStrategy,
+  errorMessage,
+  debugRedirectUrl,
+}: AuthViewProps) {
   const insets = useSafeAreaInsets();
-
-  const handleGooglePress = () => {
-    // Wired to Clerk Google OAuth in the authentication step.
-  };
-
-  const handleApplePress = () => {
-    // Deferred to v2 per PLAN.md (kept visible to match auth-ui-design.png).
-  };
+  const isBusy = busyStrategy !== null;
 
   const handleTermsPress = () => {
     // Wired once Terms of Service URL is ready.
@@ -65,31 +92,57 @@ export default function AuthScreen() {
 
         <View className="mt-[36px] w-full gap-[14px]">
           <Pressable
-            onPress={handleGooglePress}
+            onPress={onGooglePress}
+            disabled={isBusy}
             accessibilityRole="button"
             accessibilityLabel="Continue with Google"
             className="h-[52px] w-full flex-row items-center justify-center gap-[12px] rounded-[13px] border border-[#C8CCD1] bg-[#FFFFFF] active:opacity-85"
-            style={styles.googleButtonShadow}
+            style={[styles.googleButtonShadow, isBusy && styles.disabledButton]}
           >
-            <GoogleLogoIcon size={20} />
+            {busyStrategy === "oauth_google" ? (
+              <ActivityIndicator size="small" color="#1C1C1E" />
+            ) : (
+              <GoogleLogoIcon size={20} />
+            )}
             <Text className="text-[16.5px] font-semibold tracking-[-0.1px] text-[#1C1C1E]">
               Continue with Google
             </Text>
           </Pressable>
 
           <Pressable
-            onPress={handleApplePress}
+            onPress={onApplePress}
+            disabled={isBusy}
             accessibilityRole="button"
             accessibilityLabel="Continue with Apple"
             className="h-[52px] w-full flex-row items-center justify-center gap-[10px] rounded-[13px] bg-[#0B0C0D] active:opacity-85"
-            style={styles.appleButtonShadow}
+            style={[styles.appleButtonShadow, isBusy && styles.disabledButton]}
           >
-            <AppleLogoIcon size={20} color="#FFFFFF" />
+            {busyStrategy === "oauth_apple" ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <AppleLogoIcon size={20} color="#FFFFFF" />
+            )}
             <Text className="text-[16.5px] font-semibold tracking-[-0.1px] text-[#FFFFFF]">
               Continue with Apple
             </Text>
           </Pressable>
         </View>
+
+        {errorMessage ? (
+          <View className="mt-[14px] rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2">
+            <Text className="text-center text-[12.5px] leading-[18px] text-[#991B1B]">
+              {errorMessage}
+            </Text>
+            {debugRedirectUrl ? (
+              <Text
+                selectable
+                className="mt-1 text-center text-[11px] leading-[16px] text-[#7F1D1D]"
+              >
+                {`Redirect URL: ${debugRedirectUrl}`}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View className="mt-[28px] flex-row items-center justify-center">
           <Pressable
@@ -119,6 +172,202 @@ export default function AuthScreen() {
   );
 }
 
+function ClerkAuthScreen() {
+  const insets = useSafeAreaInsets();
+  const { isLoaded, isSignedIn, signOut } = useAuth();
+  const { user } = useUser();
+  const { startSSOFlow } = useSSO();
+  const [busyStrategy, setBusyStrategy] = useState<SSOStrategy | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [debugRedirectUrl, setDebugRedirectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      return;
+    }
+    void WebBrowser.warmUpAsync();
+    return () => {
+      void WebBrowser.coolDownAsync();
+    };
+  }, []);
+
+  const handleSSO = async (strategy: SSOStrategy) => {
+    if (busyStrategy) {
+      return;
+    }
+
+    setBusyStrategy(strategy);
+    setErrorMessage(null);
+    setDebugRedirectUrl(null);
+
+    const redirectUrl = getRedirectUrl();
+    if (__DEV__) {
+      console.log("[Auth] Starting SSO:", strategy, "redirectUrl:", redirectUrl);
+    }
+
+    try {
+      const { createdSessionId, setActive, authSessionResult } =
+        await startSSOFlow({
+          strategy,
+          redirectUrl,
+        });
+
+      if (createdSessionId && setActive) {
+        await setActive({ session: createdSessionId });
+        return;
+      }
+
+      if (
+        authSessionResult?.type === "cancel" ||
+        authSessionResult?.type === "dismiss"
+      ) {
+        return;
+      }
+
+      setDebugRedirectUrl(redirectUrl);
+      setErrorMessage(
+        "Sign-in did not complete a session. Check that this Redirect URL is allowed in Clerk."
+      );
+    } catch (error) {
+      const rawMessage = isClerkAPIResponseError(error)
+        ? error.errors.map((e) => e.longMessage ?? e.message).join(" ")
+        : error instanceof Error
+          ? error.message
+          : "Unknown sign-in error.";
+
+      if (
+        strategy === "oauth_apple" &&
+        /not enabled|not configured|credential|strategy|apple|oauth/i.test(
+          rawMessage
+        )
+      ) {
+        setErrorMessage(
+          "Apple Sign-In isn't configured in Clerk yet (saved for later). Try Continue with Google."
+        );
+      } else {
+        setDebugRedirectUrl(redirectUrl);
+        setErrorMessage(rawMessage);
+      }
+    } finally {
+      setBusyStrategy(null);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (isSigningOut) {
+      return;
+    }
+    setIsSigningOut(true);
+    setErrorMessage(null);
+    try {
+      await signOut();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Could not sign out."
+      );
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  if (isLoaded && isSignedIn) {
+    const email = user?.primaryEmailAddress?.emailAddress ?? null;
+    const displayName = user?.fullName ?? user?.firstName ?? null;
+    const redirectUrl = getRedirectUrl();
+
+    return (
+      <View
+        className="flex-1 items-center justify-center bg-[#FFFFFF] px-[9.5%]"
+        style={{
+          paddingTop: Math.max(insets.top + 24, 40),
+          paddingBottom: Math.max(insets.bottom + 24, 40),
+        }}
+      >
+        <Text className="text-center text-[24px] font-bold text-[#1C1C1E]">
+          Signed in (test view)
+        </Text>
+        <Text className="mt-[10px] text-center text-[15px] text-[#4A4E54]">
+          {displayName ?? "Clerk user"}
+        </Text>
+        {email ? (
+          <Text className="mt-[4px] text-center text-[14px] text-[#4A4E54]">
+            {email}
+          </Text>
+        ) : null}
+        {user?.id ? (
+          <Text className="mt-[8px] text-center text-[12px] text-[#8A8A8A]">
+            {`ID: ${user.id}`}
+          </Text>
+        ) : null}
+        <Text
+          selectable
+          className="mt-[12px] text-center text-[11px] leading-[16px] text-[#8A8A8A]"
+        >
+          {`Redirect URL: ${redirectUrl}`}
+        </Text>
+
+        {errorMessage ? (
+          <Text className="mt-[12px] text-center text-[13px] text-[#991B1B]">
+            {errorMessage}
+          </Text>
+        ) : null}
+
+        <Pressable
+          onPress={handleSignOut}
+          disabled={isSigningOut}
+          accessibilityRole="button"
+          accessibilityLabel="Sign Out"
+          className="mt-[28px] h-[52px] w-full items-center justify-center rounded-[13px] bg-[#0B0C0D] active:opacity-85"
+          style={[styles.appleButtonShadow, isSigningOut && styles.disabledButton]}
+        >
+          {isSigningOut ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Text className="text-[16.5px] font-semibold text-[#FFFFFF]">
+              Sign Out
+            </Text>
+          )}
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <AuthScreenView
+      onGooglePress={() => void handleSSO("oauth_google")}
+      onApplePress={() => void handleSSO("oauth_apple")}
+      busyStrategy={busyStrategy}
+      errorMessage={errorMessage}
+      debugRedirectUrl={debugRedirectUrl}
+    />
+  );
+}
+
+function MissingKeyAuthScreen() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const showMissingKey = () => {
+    setErrorMessage(
+      "Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in doctor/.env.local."
+    );
+  };
+
+  return (
+    <AuthScreenView
+      onGooglePress={showMissingKey}
+      onApplePress={showMissingKey}
+      busyStrategy={null}
+      errorMessage={errorMessage}
+      debugRedirectUrl={null}
+    />
+  );
+}
+
+export default function AuthScreen() {
+  return hasClerkKey ? <ClerkAuthScreen /> : <MissingKeyAuthScreen />;
+}
+
 const styles = StyleSheet.create({
   heroContainer: {
     position: "absolute",
@@ -140,5 +389,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 4,
     elevation: 2,
+  },
+  disabledButton: {
+    opacity: 0.7,
   },
 });
