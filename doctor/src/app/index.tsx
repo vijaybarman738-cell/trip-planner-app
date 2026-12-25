@@ -1,6 +1,6 @@
 import { isClerkAPIResponseError, useAuth, useSSO, useUser } from "@clerk/expo";
-import * as AuthSession from "expo-auth-session";
 import { Image } from "expo-image";
+import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ const hasClerkKey = Boolean(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
 type SSOStrategy = "oauth_google" | "oauth_apple";
 
 function getRedirectUrl() {
-  return AuthSession.makeRedirectUri({ path: "sso-callback" });
+  return Linking.createURL("sso-callback");
 }
 
 interface AuthViewProps {
