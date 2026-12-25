@@ -15,7 +15,7 @@
 
 ### Goal
 A learning project running on **free tiers only**, locally with **Expo Go** + local Expo Router API routes (`+api.ts`) via `npx expo start`:
-1. **Authentication:** Clerk (`@clerk/expo` v4) using browser-based **`useSSO`** (Google priority; Apple tried, deferred if missing Apple credentials) with a temporary Sign Out button for testing.
+1. **Authentication:** Clerk (`@clerk/expo` v4). Temporary **email-code (OTP) sign-in** for Expo Go testing (with Sign Out button). Google `useSSO` stays wired in code for a later development build (Apple tried, deferred until Apple credentials exist).
 2. **Trip Form:** Destination (free text), trip length (3–14 days), optional start date, traveler type, budget tier, pace, interests, optional notes.
 3. **AI Itinerary Generation:** Gemini free tier (**test data only**) returning validated structured JSON behind a swappable `AIProvider` interface, with loading state, cancel, retry, and a reminder to verify opening hours and prices before visiting.
 4. **Save & View Trips:** Save generated trips to **Neon Postgres** (free tier, normalized tables: `users`, `trips`, `trip_days`, `activities`), view saved trips, and hard-delete trips (with confirmation).
@@ -36,7 +36,7 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 ### Accounts & External Setup (Now)
 - [x] Google Play Developer account *(owner confirmed, 2026-12-24 — not used until Later)*
 - [x] Sentry account & project DSN verified *(2026-12-25: `SentryConnectivityTest` / `REACT-NATIVE-1` confirmed; DSN in gitignored `doctor/.env.local`. SDK integration remains unfinished.)*
-- [~] Clerk account & `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` *(Native API enabled by owner; key saved in owner's local `doctor/.env.local`; Expo Go Google `useSSO` test pending)*
+- [~] Clerk account & `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` *(Native API enabled; key saved in owner's local `doctor/.env.local`; email-code test in Expo Go pending; Google `useSSO` pending a development build)*
 - [ ] Gemini API key (free tier, test data only)
 - [ ] Neon Postgres project (free tier)
 
@@ -51,7 +51,7 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 5. **Strict UI gate:** Owner provides UI designs in `doctor/design/`. Wait for designs before inventing any UI.
 6. **Secrets rule:** Never commit `.env.local` or paste private keys in chat.
 7. **Simplified learning plan (2026-12-25):** No Expo account, EAS builds, or EAS Hosting for now; run in **Expo Go** with local `+api.ts` routes; free tiers only; Play Store, `/privacy`, `/delete-account`, `/share/<slug>`, Pexels/ImageKit, quotas, Report button, and Phase 2 editing moved to **Later**.
-8. **Clerk moved to Now (2026-12-25):** Test browser-based `useSSO` in Expo Go using `@clerk/expo` and `AuthSession.makeRedirectUri({ path: "sso-callback" })`. Keep welcome screen design unchanged, add temporary Sign Out button, try Apple too (defer if missing credentials), and stop if Google sign-in fails in Expo Go.
+8. **Clerk moved to Now (2026-12-25):** Kept `@clerk/expo` + `useSSO` Google/Apple buttons on the welcome screen. **Update (2026-12-25):** Google `useSSO` hung after tapping Continue in Expo Go (`exp://` callback), so Google sign-in is paused and pending a development build. Added temporary **email-code (OTP) sign-in** (`email-auth.tsx` + `"Continue with Email"` link) matching `design-system.png` for Expo Go testing, keeping the Sign Out button.
 
 ---
 
@@ -68,8 +68,9 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 - [~] Push latest commits from `doctor/` to private GitHub repo (`vijaybarman738-cell/trip-planner`) *(awaiting owner confirmation)*
 
 ### Step 0 — Auth Test & Free-Tier Setup (One Task at a Time)
-- [~] Wire `@clerk/expo` (`4.18.11`) + `useSSO` + `tokenCache` + `sso-callback` route + temporary Sign Out test view in `doctor/` *(implemented; awaiting owner Expo Go test & confirmation)*
-- [ ] Confirm Google sign-in works in Expo Go (stop and report why if it fails; defer Apple if only missing credentials)
+- [~] Wire `@clerk/expo` (`4.18.11`) + `useSSO` + `tokenCache` + `sso-callback` route + temporary Sign Out test view in `doctor/` *(kept for later development build; Google `useSSO` paused in Expo Go)*
+- [~] Temporary Clerk **email-code (OTP)** sign-in (`doctor/src/app/email-auth.tsx` + `"Continue with Email"` link on welcome screen) *(implemented; awaiting owner Expo Go test & confirmation)*
+- [ ] Google sign-in (`useSSO`) verification — **pending a development build** (hung after Continue on Google's screen in Expo Go; paused)
 - [ ] Create free-tier **Gemini API key** (add to `doctor/.env.local`, test data only)
 - [ ] Create free-tier **Neon Postgres** project (add `DATABASE_URL` to `doctor/.env.local`)
 - [ ] Verify `@neondatabase/serverless`, `@google/genai`, and `zod` exact versions before coding backend

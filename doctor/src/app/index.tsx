@@ -2,6 +2,7 @@ import { isClerkAPIResponseError, useAuth, useSSO, useUser } from "@clerk/expo";
 import { Image } from "expo-image";
 import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import {
@@ -144,7 +145,18 @@ function AuthScreenView({
           </View>
         ) : null}
 
-        <View className="mt-[28px] flex-row items-center justify-center">
+        <Pressable
+          onPress={() => router.push("/email-auth")}
+          accessibilityRole="link"
+          hitSlop={8}
+          className="mt-[18px] self-center active:opacity-60"
+        >
+          <Text className="text-[14.5px] font-medium text-[#3A86FF]">
+            Continue with Email
+          </Text>
+        </Pressable>
+
+        <View className="mt-[18px] flex-row items-center justify-center">
           <Pressable
             onPress={handleTermsPress}
             accessibilityRole="link"
