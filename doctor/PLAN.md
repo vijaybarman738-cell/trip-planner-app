@@ -36,7 +36,7 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 ### Accounts & External Setup (Now)
 - [x] Google Play Developer account *(owner confirmed, 2026-12-24 — not used until Later)*
 - [x] Sentry account & project DSN verified *(2026-12-25: `SentryConnectivityTest` / `REACT-NATIVE-1` confirmed; DSN in gitignored `doctor/.env.local`. SDK integration remains unfinished.)*
-- [~] Clerk account & `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` *(Native API enabled; key saved in owner's local `doctor/.env.local`; email-code test in Expo Go pending; Google `useSSO` pending a development build)*
+- [x] Clerk account & `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` *(2026-12-25: email-code sign-in verified in Expo Go; key in owner's local `doctor/.env.local`. Google `useSSO` remains pending a development build.)*
 - [ ] Gemini API key (free tier, test data only)
 - [ ] Neon Postgres project (free tier)
 
@@ -69,7 +69,7 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 
 ### Step 0 — Auth Test & Free-Tier Setup (One Task at a Time)
 - [~] Wire `@clerk/expo` (`4.18.11`) + `useSSO` + `tokenCache` + `sso-callback` route + temporary Sign Out test view in `doctor/` *(kept for later development build; Google `useSSO` paused in Expo Go)*
-- [~] Temporary Clerk **email-code (OTP)** sign-in (`doctor/src/app/email-auth.tsx` + `"Continue with Email"` link on welcome screen) *(implemented; awaiting owner Expo Go test & confirmation)*
+- [x] Temporary Clerk **email-code (OTP)** sign-in (`doctor/src/app/email-auth.tsx` + `"Continue with Email"` link on welcome screen) *(2026-12-25: verified working in Expo Go by owner)*
 - [ ] Google sign-in (`useSSO`) verification — **pending a development build** (hung after Continue on Google's screen in Expo Go; paused)
 - [ ] Create free-tier **Gemini API key** (add to `doctor/.env.local`, test data only)
 - [ ] Create free-tier **Neon Postgres** project (add `DATABASE_URL` to `doctor/.env.local`)

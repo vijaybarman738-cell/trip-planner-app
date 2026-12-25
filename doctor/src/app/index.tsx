@@ -1,8 +1,8 @@
-import { isClerkAPIResponseError, useAuth, useSSO, useUser } from "@clerk/expo";
+import { isClerkAPIResponseError, useAuth, useSSO } from "@clerk/expo";
 import { Image } from "expo-image";
 import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import {
@@ -185,12 +185,9 @@ function AuthScreenView({
 }
 
 function ClerkAuthScreen() {
-  const insets = useSafeAreaInsets();
-  const { isLoaded, isSignedIn, signOut } = useAuth();
-  const { user } = useUser();
+  const { isLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
   const [busyStrategy, setBusyStrategy] = useState<SSOStrategy | null>(null);
-  const [isSigningOut, setIsSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [debugRedirectUrl, setDebugRedirectUrl] = useState<string | null>(null);
 
@@ -266,83 +263,8 @@ function ClerkAuthScreen() {
     }
   };
 
-  const handleSignOut = async () => {
-    if (isSigningOut) {
-      return;
-    }
-    setIsSigningOut(true);
-    setErrorMessage(null);
-    try {
-      await signOut();
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Could not sign out."
-      );
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
-
   if (isLoaded && isSignedIn) {
-    const email = user?.primaryEmailAddress?.emailAddress ?? null;
-    const displayName = user?.fullName ?? user?.firstName ?? null;
-    const redirectUrl = getRedirectUrl();
-
-    return (
-      <View
-        className="flex-1 items-center justify-center bg-[#FFFFFF] px-[9.5%]"
-        style={{
-          paddingTop: Math.max(insets.top + 24, 40),
-          paddingBottom: Math.max(insets.bottom + 24, 40),
-        }}
-      >
-        <Text className="text-center text-[24px] font-bold text-[#1C1C1E]">
-          Signed in (test view)
-        </Text>
-        <Text className="mt-[10px] text-center text-[15px] text-[#4A4E54]">
-          {displayName ?? "Clerk user"}
-        </Text>
-        {email ? (
-          <Text className="mt-[4px] text-center text-[14px] text-[#4A4E54]">
-            {email}
-          </Text>
-        ) : null}
-        {user?.id ? (
-          <Text className="mt-[8px] text-center text-[12px] text-[#8A8A8A]">
-            {`ID: ${user.id}`}
-          </Text>
-        ) : null}
-        <Text
-          selectable
-          className="mt-[12px] text-center text-[11px] leading-[16px] text-[#8A8A8A]"
-        >
-          {`Redirect URL: ${redirectUrl}`}
-        </Text>
-
-        {errorMessage ? (
-          <Text className="mt-[12px] text-center text-[13px] text-[#991B1B]">
-            {errorMessage}
-          </Text>
-        ) : null}
-
-        <Pressable
-          onPress={handleSignOut}
-          disabled={isSigningOut}
-          accessibilityRole="button"
-          accessibilityLabel="Sign Out"
-          className="mt-[28px] h-[52px] w-full items-center justify-center rounded-[13px] bg-[#0B0C0D] active:opacity-85"
-          style={[styles.appleButtonShadow, isSigningOut && styles.disabledButton]}
-        >
-          {isSigningOut ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text className="text-[16.5px] font-semibold text-[#FFFFFF]">
-              Sign Out
-            </Text>
-          )}
-        </Pressable>
-      </View>
-    );
+    return <Redirect href="/(tabs)" />;
   }
 
   return (

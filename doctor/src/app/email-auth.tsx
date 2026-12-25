@@ -71,7 +71,7 @@ function EmailAuthForm() {
           You’re signed in
         </Text>
         <Pressable
-          onPress={() => router.replace("/")}
+          onPress={() => router.replace("/(tabs)")}
           accessibilityRole="button"
           className="mt-[24px] h-[52px] w-full items-center justify-center rounded-[13px] bg-[#3A86FF] active:opacity-85"
         >
@@ -188,7 +188,7 @@ function EmailAuthForm() {
 
         if (result.status === "complete" && result.createdSessionId) {
           await setSignInActive({ session: result.createdSessionId });
-          router.replace("/");
+          router.replace("/(tabs)");
           return;
         }
 
@@ -202,7 +202,7 @@ function EmailAuthForm() {
 
         if (result.status === "complete" && result.createdSessionId) {
           await setSignUpActive({ session: result.createdSessionId });
-          router.replace("/");
+          router.replace("/(tabs)");
           return;
         }
 
