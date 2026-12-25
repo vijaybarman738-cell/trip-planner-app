@@ -38,7 +38,8 @@ type InterestOption =
   | "Nature"
   | "Culture"
   | "Beach"
-  | "Adventure";
+  | "Adventure"
+  | "Road Trip";
 
 type ActiveSheet = "duration" | "date" | "travelers" | "budget" | "pace" | null;
 
@@ -76,6 +77,7 @@ const INTEREST_OPTIONS: InterestOption[] = [
   "Culture",
   "Beach",
   "Adventure",
+  "Road Trip",
 ];
 
 const MONTHS_SHORT = [
@@ -182,6 +184,11 @@ const INTEREST_TEMPLATES: Record<
     activity: "Guided trail or urban bike route",
     detail: "Higher-energy outing showcasing dramatic sights around town.",
   },
+  "Road Trip": {
+    theme: "Scenic Drive & Stops",
+    activity: "Half-day scenic highway drive",
+    detail: "Cruise past coastal or mountain overlooks with roadside cafe stops.",
+  },
 };
 
 const BUDGET_DINING: Record<BudgetOption, string> = {
@@ -267,9 +274,14 @@ function buildSampleItinerary(params: {
 
 export default function PlannerScreen() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ destination?: string }>();
+  const params = useLocalSearchParams<{
+    destination?: string;
+    interest?: string;
+    interestKey?: string;
+  }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastInterestKeyRef = useRef<string | null>(null);
 
   const today = useMemo(() => startOfDay(new Date()), []);
 
@@ -304,6 +316,24 @@ export default function PlannerScreen() {
       setSamplePlan(null);
     }
   }, [params.destination]);
+
+  useEffect(() => {
+    const incomingInterest =
+      typeof params.interest === "string" ? params.interest : "";
+    const key =
+      typeof params.interestKey === "string" ? params.interestKey : incomingInterest;
+    if (
+      !incomingInterest ||
+      !key ||
+      lastInterestKeyRef.current === key ||
+      !INTEREST_OPTIONS.includes(incomingInterest as InterestOption)
+    ) {
+      return;
+    }
+    lastInterestKeyRef.current = key;
+    setInterests([incomingInterest as InterestOption]);
+    setSamplePlan(null);
+  }, [params.interest, params.interestKey]);
 
   useEffect(() => {
     return () => {
@@ -385,6 +415,7 @@ export default function PlannerScreen() {
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-[#FAFAF8]"
+      style={{ paddingTop: insets.top }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
@@ -392,7 +423,7 @@ export default function PlannerScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingTop: Math.max(insets.top + 18, 28),
+          paddingTop: 18,
           paddingBottom: bottomPadding,
           paddingHorizontal: 20,
         }}

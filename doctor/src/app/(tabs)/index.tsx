@@ -32,30 +32,35 @@ const CATEGORIES = [
   {
     id: "beach",
     label: "Beach",
+    interest: "Beach",
     bg: "#DCEEF8",
     Icon: BeachIcon,
   },
   {
     id: "cities",
     label: "Cities",
+    interest: "Culture",
     bg: "#E4E6F9",
     Icon: CitiesIcon,
   },
   {
     id: "mountains",
     label: "Mountains",
+    interest: "Nature",
     bg: "#D9F2E4",
     Icon: MountainsIcon,
   },
   {
     id: "food",
     label: "Food",
+    interest: "Food",
     bg: "#FCE5D2",
     Icon: FoodIcon,
   },
   {
     id: "road-trips",
     label: "Road Trips",
+    interest: "Road Trip",
     bg: "#E2E6F7",
     Icon: RoadTripsIcon,
   },
@@ -155,10 +160,15 @@ export default function HomeScreen() {
 
         {/* 5 Category Chips */}
         <View className="mt-[22px] flex-row items-start justify-between px-[16px]">
-          {CATEGORIES.map(({ id, label, bg, Icon }) => (
+          {CATEGORIES.map(({ id, label, interest, bg, Icon }) => (
             <Pressable
               key={id}
-              onPress={openPlanner}
+              onPress={() =>
+                router.push({
+                  pathname: "/(tabs)/planner",
+                  params: { interest, interestKey: String(Date.now()) },
+                })
+              }
               accessibilityRole="button"
               accessibilityLabel={label}
               className="w-[68px] items-center active:opacity-75"
