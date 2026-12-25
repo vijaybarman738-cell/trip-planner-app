@@ -157,7 +157,7 @@ These changes were explicitly approved after the initial spec interview and **ov
 
 - [x] Google Play Developer account *(owner confirmed, 2026-12-24)*
 - [~] Expo / EAS account *(owner prompted to sign up / confirm username)*
-- [ ] Sentry account & project DSN (mobile + API routes)
+- [x] Sentry account & project DSN verified *(2026-12-25: `SentryConnectivityTest` / `REACT-NATIVE-1` confirmed in Sentry; DSN in gitignored `doctor/.env.local`. EAS env vars, Step 1 API SDK, and Step 7 mobile SDK remain unfinished.)*
 - [ ] Gemini API key (free tier for dev; switch to paid + $5 budget alert before real users)
 - [ ] Neon Postgres project & connection string
 - [ ] Clerk application (Google OAuth configured)
@@ -183,7 +183,7 @@ These changes were explicitly approved after the initial spec interview and **ov
 - [~] Push `main` to private GitHub repo from owner's terminal and confirm `6b6d149` appears on GitHub *(waiting for owner push & confirmation)*
 - [ ] Create/approve `PLAN.md` and update `AGENTS.md`, then commit & push
 - [~] Task 2: Expo / EAS account sign-in (`eas-cli` setup & login) *(waiting for owner confirmation)*
-- [ ] Task 3: Sentry account & project creation (configure DSN via env vars, never in chat)
+- [x] Task 3: Sentry account & project DSN verified (`REACT-NATIVE-1`, 2026-12-25; local `.env.local` set, no secrets in Git; EAS env vars + Step 1/Step 7 SDK integration remain unfinished)
 - [ ] Task 4: Gemini API key (free tier for dev, test data only)
 - [ ] Task 5: Neon Postgres project creation
 - [ ] Rename folder `doctor/` → `trip-planner/` and update root `tsconfig.json` exclude
