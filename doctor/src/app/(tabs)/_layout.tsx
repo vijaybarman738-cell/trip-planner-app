@@ -7,15 +7,16 @@ const hasClerkKey = Boolean(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
 function AppNativeTabs() {
   return (
     <NativeTabs
-      tintColor="#1B5E8A"
+      tintColor="#3A86FF"
       backgroundColor="#FFFFFF"
+      indicatorColor="#E3EEFF"
       iconColor={{
         default: "#64748B",
-        selected: "#1B5E8A",
+        selected: "#3A86FF",
       }}
       labelStyle={{
         default: { color: "#64748B", fontSize: 11, fontWeight: "500" },
-        selected: { color: "#1B5E8A", fontSize: 11, fontWeight: "600" },
+        selected: { color: "#3A86FF", fontSize: 11, fontWeight: "600" },
       }}
       labelVisibilityMode="labeled"
     >
