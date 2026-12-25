@@ -27,28 +27,21 @@ import {
   UsersIcon,
   WalletIcon,
 } from "@/components/planner-icons";
-
-type TravelerOption = "Solo" | "Couple" | "Family" | "Friends";
-type BudgetOption = "Budget" | "Moderate" | "Luxury";
-type PaceOption = "Relaxed" | "Balanced" | "Packed";
-type InterestOption =
-  | "Food"
-  | "Temples"
-  | "Hidden Gems"
-  | "Nature"
-  | "Culture"
-  | "Beach"
-  | "Adventure"
-  | "Road Trip";
+import { apiFetch } from "@/lib/api";
+import {
+  type BudgetOption,
+  DAY_OPTIONS,
+  type GenerateTripResponse,
+  type GeneratedItinerary,
+  INTEREST_OPTIONS,
+  type InterestOption,
+  MAX_DAYS,
+  MIN_DAYS,
+  type PaceOption,
+  type TravelerOption,
+} from "@/lib/trip-types";
 
 type ActiveSheet = "duration" | "date" | "travelers" | "budget" | "pace" | null;
-
-const MIN_DAYS = 3;
-const MAX_DAYS = 14;
-const DAY_OPTIONS = Array.from(
-  { length: MAX_DAYS - MIN_DAYS + 1 },
-  (_, i) => MIN_DAYS + i,
-);
 
 const TRAVELER_OPTIONS: { value: TravelerOption; hint: string }[] = [
   { value: "Solo", hint: "Independent pace & flexible stops" },
@@ -67,17 +60,6 @@ const PACE_OPTIONS: { value: PaceOption; hint: string }[] = [
   { value: "Relaxed", hint: "2 core stops per day with long breaks" },
   { value: "Balanced", hint: "3 well-spaced highlights per day" },
   { value: "Packed", hint: "4 lively stops from morning to evening" },
-];
-
-const INTEREST_OPTIONS: InterestOption[] = [
-  "Food",
-  "Temples",
-  "Hidden Gems",
-  "Nature",
-  "Culture",
-  "Beach",
-  "Adventure",
-  "Road Trip",
 ];
 
 const MONTHS_SHORT = [
@@ -128,147 +110,47 @@ function formatDate(date: Date): string {
   return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+function toIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function addDays(date: Date, count: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + count);
 }
 
-interface SampleSlot {
-  time: string;
-  title: string;
-  detail: string;
-}
-
-interface SampleDay {
-  dayNumber: number;
-  dateLabel: string | null;
-  theme: string;
-  slots: SampleSlot[];
-}
-
-const INTEREST_TEMPLATES: Record<
-  InterestOption,
-  { theme: string; activity: string; detail: string }
-> = {
-  Food: {
-    theme: "Local Flavors & Markets",
-    activity: "Neighborhood market & tasting walk",
-    detail: "Sample regional street snacks and a favorite local lunch spot.",
-  },
-  Temples: {
-    theme: "Heritage & Sacred Spaces",
-    activity: "Early morning temple & shrine visit",
-    detail: "Beat the midday crowds and enjoy quiet courtyard architecture.",
-  },
-  "Hidden Gems": {
-    theme: "Off-the-Beaten-Path Finds",
-    activity: "Quiet backstreet & indie cafe stroll",
-    detail: "Explore artisan shops, tucked-away lanes, and neighborhood parks.",
-  },
-  Nature: {
-    theme: "Scenic Parks & Outdoors",
-    activity: "Panoramic viewpoint & garden walk",
-    detail: "Unwind along tree-lined paths with photo stops along the way.",
-  },
-  Culture: {
-    theme: "Arts & Local History",
-    activity: "Museum district & historic quarter",
-    detail: "Discover signature galleries, architecture, and cultural stories.",
-  },
-  Beach: {
-    theme: "Coastline & Sunset Views",
-    activity: "Waterfront promenade & beach time",
-    detail: "Slow afternoon by the water followed by a golden-hour walk.",
-  },
-  Adventure: {
-    theme: "Active Exploration",
-    activity: "Guided trail or urban bike route",
-    detail: "Higher-energy outing showcasing dramatic sights around town.",
-  },
-  "Road Trip": {
-    theme: "Scenic Drive & Stops",
-    activity: "Half-day scenic highway drive",
-    detail: "Cruise past coastal or mountain overlooks with roadside cafe stops.",
-  },
-};
-
-const BUDGET_DINING: Record<BudgetOption, string> = {
-  Budget: "casual local diner",
-  Moderate: "well-rated neighborhood bistro",
-  Luxury: "signature tasting-menu restaurant",
-};
-
-function buildSampleItinerary(params: {
-  destination: string;
-  days: number;
-  startDate: Date | null;
-  travelers: TravelerOption;
-  budget: BudgetOption;
-  pace: PaceOption;
-  interests: InterestOption[];
-  notes: string;
-}): SampleDay[] {
-  const { destination, days, startDate, travelers, budget, pace, interests } =
-    params;
-  const activeInterests: InterestOption[] =
-    interests.length > 0 ? interests : ["Culture", "Food", "Hidden Gems"];
-
-  const slotsPerDay = pace === "Relaxed" ? 2 : pace === "Balanced" ? 3 : 4;
-  const diningStyle = BUDGET_DINING[budget];
-  const shortDest = destination.trim();
-
-  return Array.from({ length: days }, (_, idx) => {
-    const primary = activeInterests[idx % activeInterests.length];
-    const secondary =
-      activeInterests[(idx + 1) % activeInterests.length];
-    const primaryTpl = INTEREST_TEMPLATES[primary];
-    const secondaryTpl = INTEREST_TEMPLATES[secondary];
-
-    const baseSlots: SampleSlot[] = [
-      {
-        time: "Morning",
-        title:
-          idx === 0
-            ? `Arrive & explore central ${shortDest}`
-            : primaryTpl.activity,
-        detail:
-          idx === 0
-            ? `Settle in for your ${travelers.toLowerCase()} trip and take an easy orientation walk.`
-            : primaryTpl.detail,
-      },
-      {
-        time: "Afternoon",
-        title:
-          idx === days - 1
-            ? "Souvenirs & farewell stroll"
-            : secondaryTpl.activity,
-        detail:
-          idx === days - 1
-            ? `Pick up local keepsakes around ${shortDest} before wrapping up.`
-            : secondaryTpl.detail,
-      },
-      {
-        time: "Evening",
-        title: `Dinner at a ${diningStyle}`,
-        detail: `Relaxed evening meal matched to your ${budget.toLowerCase()} budget.`,
-      },
-      {
-        time: "Late Evening",
-        title: "Night overlook or dessert stop",
-        detail: `Extra stop included for a ${pace.toLowerCase()} pace around ${shortDest}.`,
-      },
-    ];
-
-    return {
-      dayNumber: idx + 1,
-      dateLabel: startDate ? formatDate(addDays(startDate, idx)) : null,
-      theme:
-        idx === 0
-          ? "Arrival & First Impressions"
-          : idx === days - 1
-            ? "Farewell Highlights"
-            : primaryTpl.theme,
-      slots: baseSlots.slice(0, slotsPerDay),
-    };
+function isValidGeneratedItinerary(
+  value: unknown,
+  expectedDays: number,
+): value is GeneratedItinerary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<GeneratedItinerary>;
+  if (
+    typeof candidate.title !== "string" ||
+    typeof candidate.summary !== "string" ||
+    !Array.isArray(candidate.days) ||
+    candidate.days.length !== expectedDays
+  ) {
+    return false;
+  }
+  return candidate.days.every((day, idx) => {
+    if (!day || typeof day !== "object") return false;
+    return (
+      day.dayNumber === idx + 1 &&
+      typeof day.theme === "string" &&
+      Array.isArray(day.slots) &&
+      day.slots.length > 0 &&
+      day.slots.every(
+        (slot) =>
+          slot &&
+          typeof slot === "object" &&
+          typeof slot.time === "string" &&
+          typeof slot.title === "string" &&
+          typeof slot.detail === "string",
+      )
+    );
   });
 }
 
@@ -280,7 +162,7 @@ export default function PlannerScreen() {
     interestKey?: string;
   }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const lastInterestKeyRef = useRef<string | null>(null);
 
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -305,7 +187,8 @@ export default function PlannerScreen() {
   );
 
   const [isGenerating, setIsGenerating] = useState(false);
-  const [samplePlan, setSamplePlan] = useState<SampleDay[] | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null);
 
   useEffect(() => {
     const incoming =
@@ -313,7 +196,8 @@ export default function PlannerScreen() {
     if (incoming) {
       setDestination(incoming);
       setDestinationError(null);
-      setSamplePlan(null);
+      setRequestError(null);
+      setItinerary(null);
     }
   }, [params.destination]);
 
@@ -321,7 +205,9 @@ export default function PlannerScreen() {
     const incomingInterest =
       typeof params.interest === "string" ? params.interest : "";
     const key =
-      typeof params.interestKey === "string" ? params.interestKey : incomingInterest;
+      typeof params.interestKey === "string"
+        ? params.interestKey
+        : incomingInterest;
     if (
       !incomingInterest ||
       !key ||
@@ -332,14 +218,13 @@ export default function PlannerScreen() {
     }
     lastInterestKeyRef.current = key;
     setInterests([incomingInterest as InterestOption]);
-    setSamplePlan(null);
+    setRequestError(null);
+    setItinerary(null);
   }, [params.interest, params.interestKey]);
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
+      abortControllerRef.current?.abort();
     };
   }, []);
 
@@ -377,7 +262,14 @@ export default function PlannerScreen() {
     return cells;
   }, [calendarMonth]);
 
-  const handleGenerate = () => {
+  const handleCancel = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsGenerating(false);
+    setRequestError(null);
+  };
+
+  const handleGenerate = async () => {
     Keyboard.dismiss();
     const trimmed = destination.trim();
     if (!trimmed) {
@@ -386,28 +278,76 @@ export default function PlannerScreen() {
       return;
     }
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setDestinationError(null);
+    setRequestError(null);
     setIsGenerating(true);
 
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-
-    timerRef.current = setTimeout(() => {
-      const plan = buildSampleItinerary({
-        destination: trimmed,
-        days,
-        startDate,
-        travelers,
-        budget,
-        pace,
-        interests,
-        notes: notes.trim(),
+    try {
+      const response = await apiFetch("/api/trips/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          destination: trimmed,
+          days,
+          startDate: startDate ? toIsoDate(startDate) : null,
+          travelers,
+          budget,
+          pace,
+          interests,
+          notes: notes.trim(),
+        }),
+        signal: controller.signal,
       });
-      setSamplePlan(plan);
-      setIsGenerating(false);
+
+      const payload = (await response.json().catch(() => null)) as
+        | (Partial<GenerateTripResponse> & { error?: string })
+        | null;
+
+      if (!response.ok) {
+        throw new Error(
+          payload?.error ||
+            "Could not reach the trip generator. Make sure npx expo start is running.",
+        );
+      }
+
+      if (!payload || !isValidGeneratedItinerary(payload.itinerary, days)) {
+        throw new Error(
+          "Received an unexpected itinerary format. Please try again.",
+        );
+      }
+
+      setItinerary(payload.itinerary);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
-    }, 1100);
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      ) {
+        return;
+      }
+
+      const fallbackMessage =
+        error instanceof Error && error.message
+          ? error.message
+          : "Network error. Check that your phone and computer are on the same network.";
+
+      const friendlyMessage = /Network request failed/i.test(fallbackMessage)
+        ? "Could not reach your computer's Expo server. Keep npx expo start running and check your Wi-Fi connection."
+        : fallbackMessage;
+
+      setRequestError(friendlyMessage);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setIsGenerating(false);
+      }
+    }
   };
 
   const bottomPadding = Math.max(insets.bottom + 48, 64);
@@ -428,30 +368,34 @@ export default function PlannerScreen() {
           paddingHorizontal: 20,
         }}
       >
-        {samplePlan ? (
+        {itinerary ? (
           <View>
-            {/* Sample Label & Header */}
+            {/* AI Label & Header */}
             <View className="flex-row items-center">
-              <View className="rounded-full border border-[#BFDBFE] bg-[#E3EEFF] px-[10px] py-[4px]">
-                <Text className="text-[11.5px] font-semibold text-[#1D4ED8]">
-                  SAMPLE ITINERARY
+              <View className="flex-row items-center rounded-full border border-[#BFDBFE] bg-[#E3EEFF] px-[10px] py-[4px]">
+                <SparkleIcon size={12} color="#1D4ED8" />
+                <Text className="ml-[4px] text-[11.5px] font-semibold text-[#1D4ED8]">
+                  AI ITINERARY
                 </Text>
               </View>
             </View>
 
             <Text className="mt-[10px] text-[26px] font-bold tracking-[-0.5px] text-[#111827]">
-              {destination.trim()}
+              {itinerary.title}
             </Text>
             <Text className="mt-[4px] text-[14px] text-[#6B7280]">
               {days} Days
               {startDate ? ` · Starts ${formatDate(startDate)}` : ""} ·{" "}
               {travelers} · {budget} · {pace}
             </Text>
+            <Text className="mt-[8px] text-[14px] leading-[20px] text-[#374151]">
+              {itinerary.summary}
+            </Text>
 
             <View className="mt-[12px] rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB] px-[14px] py-[11px]">
               <Text className="text-[12.5px] leading-[18px] text-[#92400E]">
-                This is a sample itinerary generated locally — no live AI or
-                database yet. Check opening hours and prices before booking.
+                Please check opening hours, ticket prices, and local conditions
+                before visiting — AI-generated details can change.
               </Text>
             </View>
 
@@ -481,51 +425,93 @@ export default function PlannerScreen() {
               </View>
             ) : null}
 
-            {/* Day-by-Day Sample Cards */}
-            <View className="mt-[18px] gap-[12px]">
-              {samplePlan.map((day) => (
-                <View
-                  key={day.dayNumber}
-                  className="rounded-[14px] border border-[#E2E6EC] bg-[#FFFFFF] p-[16px]"
+            {/* Inline Error & Retry on Regenerate */}
+            {requestError ? (
+              <View className="mt-[14px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
+                <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
+                  {requestError}
+                </Text>
+                <Pressable
+                  onPress={handleGenerate}
+                  accessibilityRole="button"
+                  className="mt-[10px] self-start rounded-[8px] bg-[#DC2626] px-[14px] py-[7px] active:opacity-85"
                 >
-                  <View className="flex-row items-center justify-between">
+                  <Text className="text-[13px] font-semibold text-[#FFFFFF]">
+                    Retry
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {/* Day-by-Day Cards */}
+            <View className="mt-[18px] gap-[12px]">
+              {itinerary.days.map((day) => {
+                const dateLabel = startDate
+                  ? formatDate(addDays(startDate, day.dayNumber - 1))
+                  : null;
+                return (
+                  <View
+                    key={day.dayNumber}
+                    className="rounded-[14px] border border-[#E2E6EC] bg-[#FFFFFF] p-[16px]"
+                  >
                     <Text className="text-[15.5px] font-bold text-[#111827]">
                       Day {day.dayNumber}: {day.theme}
                     </Text>
-                  </View>
-                  {day.dateLabel ? (
-                    <Text className="mt-[2px] text-[12.5px] text-[#64748B]">
-                      {day.dateLabel}
-                    </Text>
-                  ) : null}
+                    {dateLabel ? (
+                      <Text className="mt-[2px] text-[12.5px] text-[#64748B]">
+                        {dateLabel}
+                      </Text>
+                    ) : null}
+                    {day.summary ? (
+                      <Text className="mt-[6px] text-[13px] leading-[18px] text-[#6B7280]">
+                        {day.summary}
+                      </Text>
+                    ) : null}
 
-                  <View className="mt-[12px] gap-[10px]">
-                    {day.slots.map((slot) => (
-                      <View
-                        key={slot.time}
-                        className="border-l-2 border-[#3A86FF] pl-[12px]"
-                      >
-                        <Text className="text-[11.5px] font-semibold uppercase tracking-[0.4px] text-[#3A86FF]">
-                          {slot.time}
-                        </Text>
-                        <Text className="mt-[2px] text-[14px] font-semibold text-[#1F1F1F]">
-                          {slot.title}
-                        </Text>
-                        <Text className="mt-[2px] text-[13px] leading-[18px] text-[#64748B]">
-                          {slot.detail}
-                        </Text>
-                      </View>
-                    ))}
+                    <View className="mt-[12px] gap-[10px]">
+                      {day.slots.map((slot, slotIndex) => (
+                        <View
+                          key={`${day.dayNumber}-${slot.time}-${slotIndex}`}
+                          className="border-l-2 border-[#3A86FF] pl-[12px]"
+                        >
+                          <View className="flex-row flex-wrap items-center gap-x-[8px]">
+                            <Text className="text-[11.5px] font-semibold uppercase tracking-[0.4px] text-[#3A86FF]">
+                              {slot.time}
+                            </Text>
+                            {slot.neighborhood ? (
+                              <Text className="text-[11.5px] text-[#64748B]">
+                                · {slot.neighborhood}
+                              </Text>
+                            ) : null}
+                            {typeof slot.estimatedCostUsd === "number" ? (
+                              <Text className="text-[11.5px] text-[#64748B]">
+                                ·{" "}
+                                {slot.estimatedCostUsd === 0
+                                  ? "Free"
+                                  : `~$${slot.estimatedCostUsd}`}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Text className="mt-[2px] text-[14px] font-semibold text-[#1F1F1F]">
+                            {slot.title}
+                          </Text>
+                          <Text className="mt-[2px] text-[13px] leading-[18px] text-[#64748B]">
+                            {slot.detail}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
 
             {/* Result Actions */}
             <View className="mt-[22px] gap-[10px]">
               <Pressable
                 onPress={() => {
-                  setSamplePlan(null);
+                  handleCancel();
+                  setItinerary(null);
                   scrollRef.current?.scrollTo({ y: 0, animated: true });
                 }}
                 accessibilityRole="button"
@@ -537,20 +523,28 @@ export default function PlannerScreen() {
                 </Text>
               </Pressable>
 
-              <Pressable
-                onPress={handleGenerate}
-                disabled={isGenerating}
-                accessibilityRole="button"
-                className="h-[48px] flex-row items-center justify-center rounded-[13px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
-              >
-                {isGenerating ? (
+              {isGenerating ? (
+                <Pressable
+                  onPress={handleCancel}
+                  accessibilityRole="button"
+                  className="h-[48px] flex-row items-center justify-center rounded-[13px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+                >
                   <ActivityIndicator size="small" color="#3A86FF" />
-                ) : (
-                  <Text className="text-[15px] font-semibold text-[#1F1F1F]">
-                    Regenerate Sample
+                  <Text className="ml-[10px] text-[15px] font-semibold text-[#374151]">
+                    Cancel Regenerate
                   </Text>
-                )}
-              </Pressable>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={handleGenerate}
+                  accessibilityRole="button"
+                  className="h-[48px] flex-row items-center justify-center rounded-[13px] border border-[#D7DCE3] bg-[#FFFFFF] active:opacity-80"
+                >
+                  <Text className="text-[15px] font-semibold text-[#1F1F1F]">
+                    Regenerate Itinerary
+                  </Text>
+                </Pressable>
+              )}
             </View>
           </View>
         ) : (
@@ -759,6 +753,24 @@ export default function PlannerScreen() {
               className="mt-[8px] rounded-[12px] border border-[#D7DCE3] bg-[#FFFFFF] px-[14px] py-[12px] text-[15px] leading-[21px] text-[#1F1F1F]"
             />
 
+            {/* Error Banner with Retry */}
+            {requestError ? (
+              <View className="mt-[16px] rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-[14px] py-[12px]">
+                <Text className="text-[13.5px] leading-[19px] text-[#991B1B]">
+                  {requestError}
+                </Text>
+                <Pressable
+                  onPress={handleGenerate}
+                  accessibilityRole="button"
+                  className="mt-[10px] self-start rounded-[8px] bg-[#DC2626] px-[14px] py-[7px] active:opacity-85"
+                >
+                  <Text className="text-[13px] font-semibold text-[#FFFFFF]">
+                    Retry
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             {/* Generate My Trip CTA */}
             <Pressable
               onPress={handleGenerate}
@@ -773,7 +785,7 @@ export default function PlannerScreen() {
                 <>
                   <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text className="ml-[10px] text-[16px] font-semibold text-[#FFFFFF]">
-                    Generating sample trip…
+                    Planning your trip…
                   </Text>
                 </>
               ) : (
@@ -785,6 +797,27 @@ export default function PlannerScreen() {
                 </>
               )}
             </Pressable>
+
+            {/* Cancel action while generating */}
+            {isGenerating ? (
+              <View className="mt-[10px] flex-row items-center justify-between rounded-[12px] border border-[#E2E6EC] bg-[#FFFFFF] px-[14px] py-[10px]">
+                <Text
+                  numberOfLines={1}
+                  className="mr-[10px] flex-1 text-[13px] text-[#64748B]"
+                >
+                  Building your {days}-day itinerary for {destination.trim()}…
+                </Text>
+                <Pressable
+                  onPress={handleCancel}
+                  accessibilityRole="button"
+                  className="rounded-[8px] border border-[#D7DCE3] bg-[#F8FAFC] px-[12px] py-[6px] active:opacity-80"
+                >
+                  <Text className="text-[13px] font-semibold text-[#374151]">
+                    Cancel
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         )}
       </ScrollView>
@@ -965,10 +998,17 @@ export default function PlannerScreen() {
             <View className="mt-[4px] flex-row flex-wrap">
               {calendarDays.map((cell, index) => {
                 if (!cell) {
-                  return <View key={`empty-${index}`} className="h-[42px] w-[14.28%]" />;
+                  return (
+                    <View
+                      key={`empty-${index}`}
+                      className="h-[42px] w-[14.28%]"
+                    />
+                  );
                 }
                 const isPast = cell.getTime() < today.getTime();
-                const isSelected = startDate ? isSameDay(cell, startDate) : false;
+                const isSelected = startDate
+                  ? isSameDay(cell, startDate)
+                  : false;
                 const isToday = isSameDay(cell, today);
 
                 return (
@@ -1077,52 +1117,43 @@ export default function PlannerScreen() {
 
             <View className="mt-[14px] gap-[10px]">
               {activeSheet === "travelers"
-                ? TRAVELER_OPTIONS.map((opt) => {
-                    const selected = travelers === opt.value;
-                    return (
+                ? TRAVELER_OPTIONS.map((opt) => (
+                    <OptionRow
+                      key={opt.value}
+                      label={opt.value}
+                      hint={opt.hint}
+                      selected={travelers === opt.value}
+                      onPress={() => {
+                        setTravelers(opt.value);
+                        setActiveSheet(null);
+                      }}
+                    />
+                  ))
+                : activeSheet === "budget"
+                  ? BUDGET_OPTIONS.map((opt) => (
                       <OptionRow
                         key={opt.value}
                         label={opt.value}
                         hint={opt.hint}
-                        selected={selected}
+                        selected={budget === opt.value}
                         onPress={() => {
-                          setTravelers(opt.value);
+                          setBudget(opt.value);
                           setActiveSheet(null);
                         }}
                       />
-                    );
-                  })
-                : activeSheet === "budget"
-                  ? BUDGET_OPTIONS.map((opt) => {
-                      const selected = budget === opt.value;
-                      return (
-                        <OptionRow
-                          key={opt.value}
-                          label={opt.value}
-                          hint={opt.hint}
-                          selected={selected}
-                          onPress={() => {
-                            setBudget(opt.value);
-                            setActiveSheet(null);
-                          }}
-                        />
-                      );
-                    })
-                  : PACE_OPTIONS.map((opt) => {
-                      const selected = pace === opt.value;
-                      return (
-                        <OptionRow
-                          key={opt.value}
-                          label={opt.value}
-                          hint={opt.hint}
-                          selected={selected}
-                          onPress={() => {
-                            setPace(opt.value);
-                            setActiveSheet(null);
-                          }}
-                        />
-                      );
-                    })}
+                    ))
+                  : PACE_OPTIONS.map((opt) => (
+                      <OptionRow
+                        key={opt.value}
+                        label={opt.value}
+                        hint={opt.hint}
+                        selected={pace === opt.value}
+                        onPress={() => {
+                          setPace(opt.value);
+                          setActiveSheet(null);
+                        }}
+                      />
+                    ))}
             </View>
           </Pressable>
         </Pressable>

@@ -37,7 +37,7 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 - [x] Google Play Developer account *(owner confirmed, 2026-12-24 — not used until Later)*
 - [x] Sentry account & project DSN verified *(2026-12-25: `SentryConnectivityTest` / `REACT-NATIVE-1` confirmed; DSN in gitignored `doctor/.env.local`. SDK integration remains unfinished.)*
 - [x] Clerk account & `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` *(2026-12-25: email-code sign-in verified in Expo Go; key in owner's local `doctor/.env.local`. Google `useSSO` remains pending a development build.)*
-- [ ] Gemini API key (free tier, test data only)
+- [~] Gemini API key (free tier, test data only — owner added `GEMINI_API_KEY` to local `doctor/.env.local`, pending first live route test)
 - [ ] Neon Postgres project (free tier)
 
 ---
@@ -71,28 +71,30 @@ A learning project running on **free tiers only**, locally with **Expo Go** + lo
 - [~] Wire `@clerk/expo` (`4.18.11`) + `useSSO` + `tokenCache` + `sso-callback` route + temporary Sign Out test view in `doctor/` *(kept for later development build; Google `useSSO` paused in Expo Go)*
 - [x] Temporary Clerk **email-code (OTP)** sign-in (`doctor/src/app/email-auth.tsx` + `"Continue with Email"` link on welcome screen) *(2026-12-25: verified working in Expo Go by owner)*
 - [ ] Google sign-in (`useSSO`) verification — **pending a development build** (hung after Continue on Google's screen in Expo Go; paused)
-- [ ] Create free-tier **Gemini API key** (add to `doctor/.env.local`, test data only)
+- [~] Create free-tier **Gemini API key** (added to owner's local `doctor/.env.local`, pending route verification)
 - [ ] Create free-tier **Neon Postgres** project (add `DATABASE_URL` to `doctor/.env.local`)
-- [ ] Verify `@neondatabase/serverless`, `@google/genai`, and `zod` exact versions before coding backend
+- [x] Verify `@google/genai` (`^2.4.0`) and `zod` for backend Gemini route *(2026-12-25; `@neondatabase/serverless` pending Neon step)*
 - [ ] Optional: decide whether to rename `doctor/` → `trip-planner/` now or keep `doctor/`
 
-### Step 1 — Local 14-Day Gemini Trip Spike (No UI)
-- [ ] Add `AIProvider` interface + Gemini implementation (`gemini-3.1-flash-lite` default)
-- [ ] Add local `+api.ts` test route via `npx expo start` generating a 14-day trip, validating structured JSON, and writing a test row to Neon
-- [ ] Check latency, token usage, and truncation; confirm whether single-request JSON is reliable for 14 days
+### Step 1 — Local Gemini Trip Generation Route (No DB Yet)
+- [~] Add `AIProvider` interface + Gemini implementation (`gemini-3.5-flash-lite` free-tier low-cost default via `ai.interactions.create`)
+- [~] Add local `+api.ts` route (`POST /api/trips/generate`) validating structured JSON with Zod *(pending owner test in Expo Go)*
+- [ ] Check latency, token usage, and truncation (including 14-day trips)
 
 ### Step 2 — Core Schema & Local API Routes
 - [ ] Create & apply normalized Neon schema (`users`, `trips`, `trip_days`, `activities`)
 - [ ] Implement auth helper (Clerk JWT verification via `@clerk/backend`, or dev-only guarded test user if Expo Go SSO is deferred)
-- [ ] Implement `POST /api/trips/generate`, `GET /api/trips`, `GET /api/trips/:id`, and `DELETE /api/trips/:id`
+- [ ] Implement `GET /api/trips`, `GET /api/trips/:id`, and `DELETE /api/trips/:id` (plus Neon save on generate)
 - [ ] Add unit tests for structured JSON validation and cross-user access control
 
 ### Step 3 — Design Gate for Core Screens
-- [ ] Receive / confirm designs for remaining core screens & states (trip form, loading/cancel/retry, saved trips list + empty state, itinerary detail + hours/prices disclaimer, delete confirmation)
-- [ ] Ask owner for any missing screen or state before writing UI code
+- [x] Receive designs for Home (`home-screen-ui.png`) and Trip Planner (`02-trip-planner.png`) *(2026-12-25)*
+- [ ] Receive / confirm designs for remaining core screens & states (saved trips list + empty state, delete confirmation)
 
 ### Step 4 — Core UI & End-to-End Local Testing (Expo Go)
-- [ ] Implement core screens in Expo Go using NativeWind matching owner's designs
+- [x] Build Home screen (`doctor/src/app/(tabs)/index.tsx`) and NativeTabs bar *(2026-12-25 — owner confirmed)*
+- [x] Build Trip Planner screen (`doctor/src/app/(tabs)/planner.tsx`) with all fields, validation, loading state, and labelled sample itinerary *(2026-12-25 — owner confirmed working on phone)*
+- [~] Connect Trip Planner screen to live Gemini `+api.ts` route with loading, cancel, error, retry, and hours/prices note *(pending owner test in Expo Go)*
 - [ ] Manually test end-to-end: trip form → Gemini generation (including 14-day trip) → save to Neon → view trips → hard-delete trip
 
 ---
