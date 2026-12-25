@@ -1,4 +1,6 @@
 > **Before starting any work, read `PLAN.md` in the root of this project** for the approved spec, overrides, checkbox rules, and current step status. Do not start UI code until the owner provides designs, and never put secrets, keys, or passwords in `PLAN.md` or `AGENTS.md`.
+>
+> **Active app folder:** This folder (`doctor/`, to be renamed to `trip-planner/`) is the **only** app. Make all app changes here — do **not** edit, delete, or move the outer AI Studio root Vite files (`../package.json`, `../src/`, `../vite.config.ts`, `../index.html`, `../metadata.json`, `../.env`).
 
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
